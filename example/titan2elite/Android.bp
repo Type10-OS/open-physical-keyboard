@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: MIT
+
+// A name space of its own, so that no product gets these files without asking for them.
+soong_namespace {
+}
+
+// EventHub looks for these files by the name of the device, first in /product/usr.
+prebuilt_usr_keylayout {
+    name: "TitanKey.kl",
+    src: "TitanKey.kl",
+    product_specific: true,
+}
+
+prebuilt_usr_keychars {
+    name: "TitanKey.kcm",
+    src: "TitanKey.kcm",
+    product_specific: true,
+}
+
+prebuilt_usr_idc {
+    name: "TitanKey.idc",
+    src: "TitanKey.idc",
+    product_specific: true,
+}
+
+prebuilt_usr_keylayout {
+    name: "mtk-pmic-keys.kl",
+    src: "mtk-pmic-keys.kl",
+    product_specific: true,
+}
+
+// InputManagerService reads this from /system/etc and /vendor/etc only.
+prebuilt_etc {
+    name: "excluded-input-devices.xml",
+    src: "excluded-input-devices.xml",
+}
+
+// Key layout that Android uses for every language.
+android_app {
+    name: "Titan2EliteKeyLayout",
+    manifest: "layout/AndroidManifest.xml",
+    srcs: ["layout/src/**/*.java"],
+    resource_dirs: ["layout/res"],
+    // keyboard_layouts.xml uses attributes that are not public. Apps in /product cannot have them.
+    platform_apis: true,
+    system_ext_specific: true,
+}

@@ -1,0 +1,2 @@
+# SPDX-License-Identifier: MIT
+genfscon sysfs /devices/platform/keypad_led/keyled_brightness u:object_r:opk_backlight_sysfs:s0

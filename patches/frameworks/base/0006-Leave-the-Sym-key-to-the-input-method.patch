@@ -1,0 +1,36 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Type10 OS <noreply@type10.org>
+Date: Thu, 1 Jan 2026 12:00:00 +0000
+Subject: [PATCH 6/7] Leave the Sym key to the input method
+
+InputMethodManager opened the list of input methods when Sym went down, before
+the input method saw the key. Keyboard apps for phones with a physical keyboard
+use Sym for their page of symbols, which therefore never opened.
+
+The list is still reached from the navigation bar, the notification and
+Settings.
+---
+ .../android/view/inputmethod/InputMethodManager.java   | 10 ----------
+ 1 file changed, 10 deletions(-)
+
+diff --git a/core/java/android/view/inputmethod/InputMethodManager.java b/core/java/android/view/inputmethod/InputMethodManager.java
+index 6019ed0..9d1f810 100644
+--- a/core/java/android/view/inputmethod/InputMethodManager.java
++++ b/core/java/android/view/inputmethod/InputMethodManager.java
+@@ -4525,16 +4525,6 @@ public final class InputMethodManager {
+             FinishedInputEventCallback callback, Handler handler) {
+         synchronized (mH) {
+             if (isImeSessionAvailableLocked()) {
+-                if (event instanceof KeyEvent) {
+-                    KeyEvent keyEvent = (KeyEvent)event;
+-                    if (keyEvent.getAction() == KeyEvent.ACTION_DOWN
+-                            && keyEvent.getKeyCode() == KeyEvent.KEYCODE_SYM
+-                            && keyEvent.getRepeatCount() == 0) {
+-                        showInputMethodPickerLocked();
+-                        return DISPATCH_HANDLED;
+-                    }
+-                }
+-
+                 if (android.tracing.Flags.imetrackerProtolog()) {
+                     ProtoLog.v(INPUT_METHOD_MANAGER_DEBUG, "DISPATCH INPUT EVENT: %s",
+                             mCurBindState.mImeSession);

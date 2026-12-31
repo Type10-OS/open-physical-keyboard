@@ -1,0 +1,116 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Type10 OS <noreply@type10.org>
+Date: Thu, 1 Jan 2026 12:00:00 +0000
+Subject: [PATCH 1/3] Do not open the notification shade by keyboard swipe
+
+On the home screen a downward swipe anywhere opens the notification shade. The
+daemon opkd replays swipes on the keys through a touchscreen of its own, so
+scrolling on the keys opened the shade as well.
+
+Recognise that device by its name when a touch starts. It has no vendor or
+product id, and its descriptor is only a hash of the name. The swipe is still
+consumed: if it reached the icons, one that ends on the icon it started on
+would count as a tap. Swipes on the display are unchanged.
+
+Some people want the shade to open. The settings page of the keyboard sets
+persist.opk.swipe.shade for them. It is read once per keyboard swipe, so a
+change applies from the next one, and never without such a device. Its SELinux
+label lets privileged apps such as this one read it.
+---
+ .../StatusBarTouchController.java             | 31 +++++++++++++++++--
+ 1 file changed, 29 insertions(+), 2 deletions(-)
+
+diff --git a/quickstep/src/com/android/launcher3/uioverrides/touchcontrollers/StatusBarTouchController.java b/quickstep/src/com/android/launcher3/uioverrides/touchcontrollers/StatusBarTouchController.java
+index f69865e..78d7a47 100644
+--- a/quickstep/src/com/android/launcher3/uioverrides/touchcontrollers/StatusBarTouchController.java
++++ b/quickstep/src/com/android/launcher3/uioverrides/touchcontrollers/StatusBarTouchController.java
+@@ -25,6 +25,7 @@ import static com.android.launcher3.Utilities.shouldEnableMouseInteractionChange
+ import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_SWIPE_DOWN_WORKSPACE_NOTISHADE_OPEN;
+ 
+ import android.graphics.PointF;
++import android.os.SystemProperties;
+ import android.view.InputDevice;
+ import android.view.MotionEvent;
+ import android.view.ViewConfiguration;
+@@ -51,11 +52,20 @@ import java.util.function.Supplier;
+  * - There are no floating views disallowing status bar swipes.
+  * - For touch events (not trackpad scrolls or mouse input if specific features are enabled),
+  *   the initial touch occurs above the navigation bar area.
++ * <p>
++ * Swipes on the physical keyboard are consumed but not forwarded, so they do not open the shade,
++ * unless the user turned that on in the keyboard settings.
+  */
+ public class StatusBarTouchController implements TouchController {
+ 
+     private static final String TAG = "StatusBarController";
+ 
++    /** Touchscreen through which opkd replays swipes on the physical keyboard. */
++    private static final String KEYBOARD_SWIPE_DEVICE = "opk-touchscreen";
++
++    /** 1 if those swipes may open the shade. Set by the settings page of the keyboard. */
++    private static final String KEYBOARD_SWIPE_SHADE_PROPERTY = "persist.opk.swipe.shade";
++
+     private final BaseActivity mLauncher;
+     private final SystemUiProxy mSystemUiProxy;
+     private final float mTouchSlop;
+@@ -66,6 +76,9 @@ public class StatusBarTouchController implements TouchController {
+     /* If {@code false}, this controller should not handle the input {@link MotionEvent}.*/
+     private boolean mCanIntercept;
+ 
++    /* If {@code true}, the current gesture is a keyboard swipe that must not open the shade. */
++    private boolean mIsBlockedKeyboardSwipe;
++
+     public StatusBarTouchController(BaseActivity l, Supplier<Boolean> isEnabledCheck) {
+         mLauncher = l;
+         mSystemUiProxy = SystemUiProxy.INSTANCE.get(mLauncher);
+@@ -93,6 +106,7 @@ public class StatusBarTouchController implements TouchController {
+             if (!mCanIntercept) {
+                 return false;
+             }
++            mIsBlockedKeyboardSwipe = isBlockedKeyboardSwipe(ev);
+             mDownEvent.set(ev.getX(), ev.getY());
+         }
+         if (!mCanIntercept) {
+@@ -100,13 +114,16 @@ public class StatusBarTouchController implements TouchController {
+             return false;
+         }
+ 
+-        mEventDispatcher.dispatchEvent(ev);
++        if (!mIsBlockedKeyboardSwipe) {
++            mEventDispatcher.dispatchEvent(ev);
++        }
+ 
+         if (action == ACTION_MOVE) {
+             float dy = ev.getY() - mDownEvent.y;
+             float dx = ev.getX() - mDownEvent.x;
+             if (dy > mTouchSlop && dy > Math.abs(dx)) {
+-                if (!mEventDispatcher.hasConsumer()) {
++                // Consume keyboard swipes too: a short one could otherwise click the icon under it.
++                if (!mIsBlockedKeyboardSwipe && !mEventDispatcher.hasConsumer()) {
+                     mEventDispatcher.setConsumer(this::dispatchTouchEvent);
+                 }
+                 return true;
+@@ -122,6 +139,9 @@ public class StatusBarTouchController implements TouchController {
+ 
+     @Override
+     public final boolean onControllerTouchEvent(MotionEvent ev) {
++        if (mIsBlockedKeyboardSwipe) {
++            return true;
++        }
+         int action = ev.getAction();
+         mEventDispatcher.dispatchEvent(ev);
+         if (action == ACTION_UP || action == ACTION_CANCEL) {
+@@ -136,6 +156,13 @@ public class StatusBarTouchController implements TouchController {
+         mEventDispatcher.clearConsumerAndCache();
+     }
+ 
++    /** Called once per gesture. The device is cached in this process after the first lookup. */
++    private static boolean isBlockedKeyboardSwipe(MotionEvent ev) {
++        InputDevice device = ev.getDevice();
++        return device != null && KEYBOARD_SWIPE_DEVICE.equals(device.getName())
++                && !SystemProperties.getBoolean(KEYBOARD_SWIPE_SHADE_PROPERTY, false);
++    }
++
+     private boolean canInterceptTouch(MotionEvent ev) {
+         if (isTrackpadMultiFingerSwipe(ev)) {
+             // Trackpad events are handled separately, see e.g. TrackpadStatusBarInputConsumer.

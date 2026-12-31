@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MIT -->
+<resources>
+    <!-- Drawing of the keyboard. The programmable key is in no row, so it stands above them. -->
+    <string-array name="opk_rows" translatable="false">
+        <item>16 17 18 19 20 21 22 23 24 25</item>
+        <item>30 31 32 33 34 35 36 37 38 14</item>
+        <item>56 44 45 46 47 48 49 50 253 28</item>
+        <item>42 102 158 57*4 580 251 54</item>
+    </string-array>
+</resources>

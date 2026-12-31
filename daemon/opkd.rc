@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: MIT
+#
+# Swipes on the keys and the key light. The daemon reads its settings, persist.opk.*, itself.
+#
+# The groups give access to the device nodes:
+#   input         /dev/input/event* is 0660 root:input
+#   uhid          /dev/uinput is 0660 uhid:uhid in the AOSP ueventd.rc
+#   net_bt_admin  owns /dev/uinput on phones whose MediaTek vendor changes that
+
+# A vendor may open the file to everyone on post-fs-data. "on boot" runs later and restricts it to
+# the daemon.
+on boot
+    chown uhid system ${ro.opk.backlight.node}
+    chmod 0660 ${ro.opk.backlight.node}
+
+service opkd /system_ext/bin/opkd
+    class late_start
+    user uhid
+    group uhid input net_bt_admin

@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MIT
+#
+# Launcher3 asks whether a swipe on the keys may open the notification shade. It is a privileged
+# app without the platform key, so its domain is priv_app.
+get_prop(priv_app, opk_launcher_prop)

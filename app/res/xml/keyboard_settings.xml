@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MIT -->
+<!-- The keys are system properties, see KeyboardSettings.java. It hides what the phone lacks. -->
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <PreferenceCategory
+        android:key="gestures"
+        android:title="@string/gestures">
+        <ListPreference
+            android:entries="@array/mode_entries"
+            android:entryValues="@array/mode_values"
+            android:key="persist.opk.touchpad"
+            android:persistent="false"
+            android:title="@string/mode" />
+        <ListPreference
+            android:entries="@array/mode_entries"
+            android:entryValues="@array/mode_values"
+            android:key="persist.opk.touchpad.second"
+            android:persistent="false"
+            android:title="@string/second" />
+        <SwitchPreferenceCompat
+            android:key="persist.opk.touchpad.fn"
+            android:persistent="false"
+            android:summary="@string/fn_summary"
+            android:title="@string/fn" />
+        <ListPreference
+            android:entries="@array/sensitivity_entries"
+            android:entryValues="@array/sensitivity_values"
+            android:key="persist.opk.swipe.travel"
+            android:persistent="false"
+            android:title="@string/sensitivity" />
+        <ListPreference
+            android:entries="@array/pause_entries"
+            android:entryValues="@array/pause_values"
+            android:key="persist.opk.swipe.pause"
+            android:persistent="false"
+            android:title="@string/pause" />
+    </PreferenceCategory>
+
+    <!-- Settings of a mode are enabled while it is in use, see KeyboardSettings.java. -->
+    <PreferenceCategory
+        android:key="scrolling"
+        android:title="@string/scrolling">
+        <com.android.settingslib.widget.SliderPreference
+            android:key="persist.opk.swipe.speed"
+            android:max="200"
+            android:persistent="false"
+            android:title="@string/speed"
+            app:min="50"
+            app:seekBarIncrement="5"
+            app:showSeekBarValue="true" />
+        <SwitchPreferenceCompat
+            android:key="persist.opk.swipe.sideways"
+            android:persistent="false"
+            android:summary="@string/horizontal_summary"
+            android:title="@string/horizontal" />
+        <SwitchPreferenceCompat
+            android:key="persist.opk.swipe.reverse"
+            android:persistent="false"
+            android:summary="@string/reverse_summary"
+            android:title="@string/reverse" />
+        <SwitchPreferenceCompat
+            android:key="persist.opk.swipe.shade"
+            android:persistent="false"
+            android:summary="@string/shade_summary"
+            android:title="@string/shade" />
+    </PreferenceCategory>
+
+    <PreferenceCategory
+        android:key="cursor_touchpad"
+        android:title="@string/cursor_touchpad">
+        <ListPreference
+            android:entries="@array/cursor_entries"
+            android:entryValues="@array/cursor_values"
+            android:key="persist.opk.cursor.step"
+            android:persistent="false"
+            android:title="@string/cursor_speed" />
+        <Preference
+            android:key="touchpad_gestures"
+            android:persistent="false"
+            android:selectable="false"
+            android:summary="@string/touchpad_gestures_summary"
+            android:title="@string/touchpad_gestures" />
+        <SwitchPreferenceCompat
+            android:key="persist.opk.trackpad.drag"
+            android:persistent="false"
+            android:summary="@string/drag_summary"
+            android:title="@string/drag" />
+    </PreferenceCategory>
+
+    <PreferenceCategory
+        android:key="backlight"
+        android:title="@string/backlight_category">
+        <SwitchPreferenceCompat
+            android:key="persist.opk.backlight"
+            android:persistent="false"
+            android:title="@string/backlight" />
+        <com.android.settingslib.widget.SliderPreference
+            android:dependency="persist.opk.backlight"
+            android:key="persist.opk.backlight.level"
+            android:max="100"
+            android:persistent="false"
+            android:title="@string/brightness"
+            app:min="10"
+            app:seekBarIncrement="5"
+            app:showSeekBarValue="true" />
+        <SwitchPreferenceCompat
+            android:dependency="persist.opk.backlight"
+            android:key="persist.opk.backlight.dim"
+            android:persistent="false"
+            android:title="@string/dim" />
+        <SwitchPreferenceCompat
+            android:dependency="persist.opk.backlight"
+            android:key="persist.opk.backlight.turn_off"
+            android:persistent="false"
+            android:summaryOff="@string/turn_off_off"
+            android:title="@string/turn_off" />
+        <ListPreference
+            android:dependency="persist.opk.backlight"
+            android:entries="@array/timeout_entries"
+            android:entryValues="@array/timeout_values"
+            android:key="persist.opk.backlight.timeout"
+            android:persistent="false"
+            android:title="@string/timeout" />
+    </PreferenceCategory>
+</PreferenceScreen>

@@ -1,0 +1,112 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Type10 OS <noreply@type10.org>
+Date: Thu, 1 Jan 2026 12:00:00 +0000
+Subject: [PATCH 3/3] Tell the system which apps are protected
+
+The launcher asks for the PIN before it opens a protected app, but only it
+knows which those are. An app that opens apps by a key would go around that.
+
+Offer the list to callers with WRITE_SECURE_SETTINGS, which only apps of the
+system have. It can be read but not changed.
+---
+ AndroidManifest-common.xml                    |  7 +++
+ .../lineage/trust/TrustProvider.java          | 52 +++++++++++++++++++
+ .../lineage/trust/db/TrustDatabaseHelper.java |  8 +++
+ 3 files changed, 67 insertions(+)
+ create mode 100644 src/com/android/launcher3/lineage/trust/TrustProvider.java
+
+diff --git a/AndroidManifest-common.xml b/AndroidManifest-common.xml
+index 4358c03..3693527 100644
+--- a/AndroidManifest-common.xml
++++ b/AndroidManifest-common.xml
+@@ -195,6 +195,13 @@
+             android:theme="@android:style/Theme.DeviceDefault.Settings"
+             android:autoRemoveFromRecents="true" />
+ 
++        <provider
++            android:name="com.android.launcher3.lineage.trust.TrustProvider"
++            android:authorities="com.android.launcher3.trust"
++            android:exported="true"
++            android:readPermission="android.permission.WRITE_SECURE_SETTINGS"
++            android:writePermission="android.permission.WRITE_SECURE_SETTINGS" />
++
+         <activity
+             android:name="com.android.launcher3.organizer.creation.screen.ui.OrganizerActivity"
+             android:autoRemoveFromRecents="true"
+diff --git a/src/com/android/launcher3/lineage/trust/TrustProvider.java b/src/com/android/launcher3/lineage/trust/TrustProvider.java
+new file mode 100644
+index 0000000..5554968
+--- /dev/null
++++ b/src/com/android/launcher3/lineage/trust/TrustProvider.java
+@@ -0,0 +1,52 @@
++/*
++ * SPDX-FileCopyrightText: 2026 Type10 OS
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.launcher3.lineage.trust;
++
++import android.content.ContentProvider;
++import android.content.ContentValues;
++import android.database.Cursor;
++import android.net.Uri;
++
++import com.android.launcher3.lineage.trust.db.TrustDatabaseHelper;
++
++/**
++ * Tells apps of the system which apps are hidden or protected here, so that they do not open one
++ * without asking. Read only. The manifest asks the caller for WRITE_SECURE_SETTINGS.
++ */
++public class TrustProvider extends ContentProvider {
++
++    @Override
++    public boolean onCreate() {
++        return true;
++    }
++
++    /** Columns: package, hidden (0, 1), protected (0, 1). An app can have more than one row. */
++    @Override
++    public Cursor query(Uri uri, String[] projection, String selection, String[] selectionArgs,
++            String sortOrder) {
++        return TrustDatabaseHelper.getInstance(getContext().getApplicationContext()).getApps();
++    }
++
++    @Override
++    public String getType(Uri uri) {
++        return null;
++    }
++
++    @Override
++    public Uri insert(Uri uri, ContentValues values) {
++        throw new UnsupportedOperationException();
++    }
++
++    @Override
++    public int delete(Uri uri, String selection, String[] selectionArgs) {
++        throw new UnsupportedOperationException();
++    }
++
++    @Override
++    public int update(Uri uri, ContentValues values, String selection, String[] selectionArgs) {
++        throw new UnsupportedOperationException();
++    }
++}
+diff --git a/src/com/android/launcher3/lineage/trust/db/TrustDatabaseHelper.java b/src/com/android/launcher3/lineage/trust/db/TrustDatabaseHelper.java
+index cf7fb1f..c8f212f 100644
+--- a/src/com/android/launcher3/lineage/trust/db/TrustDatabaseHelper.java
++++ b/src/com/android/launcher3/lineage/trust/db/TrustDatabaseHelper.java
+@@ -162,6 +162,14 @@ public class TrustDatabaseHelper extends SQLiteOpenHelper {
+         }
+     }
+ 
++    /** Everything that is hidden or protected, for TrustProvider. */
++    @NonNull
++    public Cursor getApps() {
++        return getReadableDatabase().query(TABLE_NAME,
++                new String[]{KEY_PKGNAME + " AS package", KEY_HIDDEN, KEY_PROTECTED},
++                null, null, null, null, null);
++    }
++
+     public boolean isPackageHidden(@NonNull String packageName) {
+         String query = String.format("SELECT * FROM %s WHERE %s = ? AND %s = ?", TABLE_NAME,
+                 KEY_PKGNAME, KEY_HIDDEN);

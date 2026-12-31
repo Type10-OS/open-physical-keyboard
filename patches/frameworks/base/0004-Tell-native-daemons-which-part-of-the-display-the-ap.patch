@@ -1,0 +1,121 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Type10 OS <noreply@type10.org>
+Date: Thu, 1 Jan 2026 12:00:00 +0000
+Subject: [PATCH 4/7] Tell native daemons which part of the display the app
+ takes
+
+The daemon for the touch surface on the keys turns swipes into touches. The
+surface is as wide as the display. Beside an app that leaves a part of the
+display black, such a touch reaches nothing.
+
+Set sys.opk.app_columns to the first column of the focused app and the one after
+its last, for an app in full screen that does not fill the display, and to
+nothing otherwise. The bounds of the activity are used, not those of the black
+bars, which are only known after the layout.
+---
+ .../com/android/server/wm/DisplayPolicy.java  | 48 +++++++++++++++++++
+ 1 file changed, 48 insertions(+)
+
+diff --git a/services/core/java/com/android/server/wm/DisplayPolicy.java b/services/core/java/com/android/server/wm/DisplayPolicy.java
+index bd981c8..0bac2df 100644
+--- a/services/core/java/com/android/server/wm/DisplayPolicy.java
++++ b/services/core/java/com/android/server/wm/DisplayPolicy.java
+@@ -112,8 +112,10 @@ import android.content.Intent;
+ import android.content.res.Configuration;
+ import android.content.res.Resources;
+ import android.graphics.Insets;
++import android.graphics.Matrix;
+ import android.graphics.PixelFormat;
+ import android.graphics.Rect;
++import android.graphics.RectF;
+ import android.graphics.Region;
+ import android.gui.DropInputMode;
+ import android.hardware.power.Boost;
+@@ -161,6 +163,7 @@ import com.android.internal.statusbar.LetterboxDetails;
+ import com.android.internal.util.function.TriFunction;
+ import com.android.internal.view.AppearanceRegion;
+ import com.android.internal.widget.PointerLocationView;
++import com.android.server.IoThread;
+ import com.android.server.LocalServices;
+ import com.android.server.UiModeManagerInternal;
+ import com.android.server.UiThread;
+@@ -169,6 +172,7 @@ import com.android.server.policy.WindowManagerPolicy.ScreenOnListener;
+ import com.android.server.policy.WindowManagerPolicy.WindowManagerFuncs;
+ import com.android.server.statusbar.StatusBarManagerInternal;
+ import com.android.server.wallpaper.WallpaperManagerInternal;
++import com.android.server.wm.utils.CoordinateTransforms;
+ import com.android.wm.shell.Flags;
+ 
+ import java.io.PrintWriter;
+@@ -187,6 +191,13 @@ public class DisplayPolicy {
+     // app shows again. If that doesn't happen for 30s we drop the gesture.
+     private static final long PANIC_GESTURE_EXPIRATION = 30000;
+ 
++    /**
++     * System property that tells native daemons which columns of the default display the focused
++     * app takes if it does not fill the display: the first, and the one after the last. They are
++     * counted in the natural orientation of the display. Empty otherwise.
++     */
++    private static final String PROP_APP_COLUMNS = "sys.opk.app_columns";
++
+     // Controls navigation bar opacity depending on which workspace root tasks are currently
+     // visible.
+     // Nav bar is always opaque when either the freeform root task or docked root task is visible.
+@@ -339,6 +350,9 @@ public class DisplayPolicy {
+     private WindowState mFocusedWindow;
+     private WindowState mLastFocusedWindow;
+ 
++    /** The last value of {@link #PROP_APP_COLUMNS}, or {@code null} before the first. */
++    private String mLastAppColumns;
++
+     private WindowState mSystemUiControllingWindow;
+ 
+     // Candidate window to determine the color of navigation bar. The window needs to be top
+@@ -1799,6 +1813,7 @@ public class DisplayPolicy {
+         }
+ 
+         updateSystemBarAttributes();
++        publishAppColumns();
+ 
+         if (mShowingDream != mLastShowingDream) {
+             mLastShowingDream = mShowingDream;
+@@ -2440,6 +2455,39 @@ public class DisplayPolicy {
+             mService.mPolicy.onDefaultDisplayFocusChangedLw(newFocus);
+         }
+         updateSystemBarAttributes();
++        publishAppColumns();
++    }
++
++    private void publishAppColumns() {
++        if (!mDisplayContent.isDefaultDisplay) {
++            return;
++        }
++        final ActivityRecord app = mFocusedWindow != null ? mFocusedWindow.mActivityRecord : null;
++        final String columns;
++        if (app == null || app.inMultiWindowMode()
++                || app.getBounds().equals(mDisplayContent.getBounds())) {
++            columns = "";
++        } else {
++            final Matrix toNatural = new Matrix();
++            CoordinateTransforms.transformLogicalToPhysicalCoordinates(
++                    mDisplayContent.getRotation(), mDisplayContent.mBaseDisplayWidth,
++                    mDisplayContent.mBaseDisplayHeight, toNatural);
++            final RectF bounds = new RectF(app.getBounds());
++            toNatural.mapRect(bounds);
++            columns = Math.round(bounds.left) + " " + Math.round(bounds.right);
++        }
++        if (columns.equals(mLastAppColumns)) {
++            return;
++        }
++        mLastAppColumns = columns;
++        // Setting a property waits for init.
++        IoThread.getHandler().post(() -> {
++            try {
++                SystemProperties.set(PROP_APP_COLUMNS, columns);
++            } catch (RuntimeException e) {
++                Slog.w(TAG, "Could not set " + PROP_APP_COLUMNS, e);
++            }
++        });
+     }
+ 
+     @VisibleForTesting

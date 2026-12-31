@@ -1,0 +1,161 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Type10 OS <noreply@type10.org>
+Date: Thu, 1 Jan 2026 12:00:00 +0000
+Subject: [PATCH 1/7] Tell native daemons whether a text field has the focus
+
+The keys of some phones are also a touch surface, which a daemon turns into
+scrolling. A web page can drop its text field when it is touched, so a finger
+on its way to a key ends the typing. The daemon cannot tell such a finger from
+a swipe, but it can treat text fields differently if it knows of them.
+
+Set the property sys.opk.text_field to 1 while the focused window has an input
+connection to an editor, to 2 if that takes keys but no text, as a terminal
+does, and to 0 otherwise. A shortcut of the space bar works only with 0. The
+visibility of the soft keyboard says little on a phone with keys. The window
+focus is compared too, because the notification shade takes it without ending
+the connection of the app below. The property is only set when the value
+changes, on the I/O thread and without the lock, since that waits for init.
+---
+ .../InputMethodManagerService.java            | 75 +++++++++++++++++++
+ 1 file changed, 75 insertions(+)
+
+diff --git a/services/core/java/com/android/server/inputmethod/InputMethodManagerService.java b/services/core/java/com/android/server/inputmethod/InputMethodManagerService.java
+index c7ba665..7d4299e 100644
+--- a/services/core/java/com/android/server/inputmethod/InputMethodManagerService.java
++++ b/services/core/java/com/android/server/inputmethod/InputMethodManagerService.java
+@@ -108,10 +108,12 @@ import android.os.ResultReceiver;
+ import android.os.ShellCallback;
+ import android.os.ShellCommand;
+ import android.os.SystemClock;
++import android.os.SystemProperties;
+ import android.os.Trace;
+ import android.os.UserHandle;
+ import android.os.UserManager;
+ import android.provider.Settings;
++import android.text.InputType;
+ import android.text.TextUtils;
+ import android.util.ArrayMap;
+ import android.util.ArraySet;
+@@ -276,6 +278,14 @@ public final class InputMethodManagerService implements IInputMethodManagerImpl.
+     private static final int MSG_NOTIFY_IME_UID_TO_AUDIO_SERVICE = 7000;
+ 
+     private static final String TAG_TRY_SUPPRESSING_IME_SWITCHER = "TrySuppressingImeSwitcher";
++
++    /**
++     * System property that tells native daemons whether the user is in a text field: 1 while the
++     * focused window has an input connection to an editor, 2 if it takes keys but no text, as
++     * terminals do, otherwise 0. It says nothing about the soft keyboard, which may be hidden.
++     */
++    private static final String PROP_TEXT_FIELD = "sys.opk.text_field";
++
+     private static final String HANDLER_THREAD_NAME = "android.imms";
+     private static final String PACKAGE_MONITOR_THREAD_NAME = "android.imms2";
+ 
+@@ -800,6 +810,20 @@ public final class InputMethodManagerService implements IInputMethodManagerImpl.
+     @MultiUserUnawareField
+     boolean mIsInteractive = true;
+ 
++    /**
++     * The token of the window that last gained input focus. Unlike
++     * {@link ImeBindingState#mFocusedWindow}, this includes windows that do not use the IME, such
++     * as the notification shade, which leave the input connection of the window below in place.
++     */
++    @Nullable
++    private volatile IBinder mInputFocusedWindow;
++
++    /**
++     * The last value of {@link #PROP_TEXT_FIELD}, or -1 before the first. Only accessed on the
++     * thread of {@link #mIoHandler}.
++     */
++    private int mReportedTextField = -1;
++
+     @SharedByAllUsersField
+     private final MyPackageMonitor mMyPackageMonitor = new MyPackageMonitor();
+ 
+@@ -1779,6 +1803,13 @@ public final class InputMethodManagerService implements IInputMethodManagerImpl.
+                         UserHandle.ALL, broadcastFilterForAllUsers, null, null,
+                         Context.RECEIVER_EXPORTED);
+ 
++                mWindowManagerInternal.registerWindowFocusChangeListener(focusedWindowToken -> {
++                    mInputFocusedWindow = focusedWindowToken;
++                    scheduleTextFieldUpdate();
++                });
++                // The property outlives a restart of the system server.
++                scheduleTextFieldUpdate();
++
+                 AdditionalSubtypeMapRepository.startWriterThread();
+ 
+                 for (int userId : mUserManagerInternal.getUserIds()) {
+@@ -2069,6 +2100,7 @@ public final class InputMethodManagerService implements IInputMethodManagerImpl.
+             }
+         }
+         userData.mComputerControlInputConnectionMap.remove(client.mSelfReportedDisplayId);
++        scheduleTextFieldUpdate();
+     }
+ 
+     @VisibleForTesting
+@@ -2115,7 +2147,48 @@ public final class InputMethodManagerService implements IInputMethodManagerImpl.
+                     ImeTracker.PHASE_SERVER_WAIT_IME);
+             userData.mCurStatsToken = null;
+             mImeSwitcherMenu.hide(bindingController.getCurDisplayId(), userId);
++            scheduleTextFieldUpdate();
++        }
++    }
++
++    @GuardedBy("ImfLock.class")
++    private int getTextFieldLocked() {
++        final var userData = getUserData(mCurrentImeUserId);
++        final boolean hasConnection = mIsInteractive
++                && userData.mCurClient != null
++                && userData.mCurInputConnection != null
++                && userData.mCurEditorInfo != null
++                // A client can gain the focus without starting input. The connection is then still
++                // that of the client before it.
++                && userData.mImeBindingState.mFocusedWindowClient == userData.mCurClient
++                && userData.mImeBindingState.mFocusedWindow == mInputFocusedWindow;
++        if (!hasConnection) {
++            return 0;
+         }
++        return userData.mCurEditorInfo.inputType != InputType.TYPE_NULL ? 1 : 2;
++    }
++
++    /**
++     * Updates {@link #PROP_TEXT_FIELD} soon. Setting a property waits for init, so this happens on
++     * another thread and without the lock.
++     */
++    @AnyThread
++    private void scheduleTextFieldUpdate() {
++        mIoHandler.post(() -> {
++            final int textField;
++            synchronized (ImfLock.class) {
++                textField = getTextFieldLocked();
++            }
++            if (mReportedTextField == textField) {
++                return;
++            }
++            try {
++                SystemProperties.set(PROP_TEXT_FIELD, Integer.toString(textField));
++                mReportedTextField = textField;
++            } catch (RuntimeException e) {
++                Slog.w(TAG, "Could not set " + PROP_TEXT_FIELD, e);
++            }
++        });
+     }
+ 
+     @GuardedBy("ImfLock.class")
+@@ -4094,6 +4167,7 @@ public final class InputMethodManagerService implements IInputMethodManagerImpl.
+                             editorInfo, inputConnection, remoteAccessibilityInputConnection,
+                             unverifiedTargetSdkVersion, bindingController, imeBackCallbackReceiver,
+                             cs, imeRequestedVisible);
++                    scheduleTextFieldUpdate();
+                 } finally {
+                     Binder.restoreCallingIdentity(ident);
+                 }
+@@ -5588,6 +5662,7 @@ public final class InputMethodManagerService implements IInputMethodManagerImpl.
+             final var userData = getUserData(userId);
+             final var bindingController = userData.mBindingController;
+             mIsInteractive = interactive;
++            scheduleTextFieldUpdate();
+             updateSystemUiLocked(
+                     interactive ? bindingController.getImeWindowVis() : 0,
+                     bindingController.getBackDisposition(), userId);

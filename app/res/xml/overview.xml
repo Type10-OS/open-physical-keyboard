@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MIT -->
+<!-- Overview.java adds a line for each key that has a function, and hides what does not apply. -->
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <org.type10.keyboard.KeyboardPreference
+        android:key="keyboard"
+        android:persistent="false"
+        android:selectable="false" />
+
+    <Preference
+        android:key="no_drawing"
+        android:persistent="false"
+        android:selectable="false"
+        android:title="@string/hint_no_drawing" />
+
+    <Preference
+        android:key="home_app"
+        android:persistent="false"
+        android:summary="@string/home_app_change"
+        android:title="@string/home_app" />
+
+    <Preference
+        android:key="swipes"
+        android:persistent="false"
+        android:summary="@string/summary"
+        android:title="@string/title" />
+
+    <PreferenceCategory
+        android:key="letters"
+        android:orderingFromXml="false"
+        android:summary="@string/letters_where"
+        android:title="@string/letters">
+        <SwitchPreferenceCompat
+            android:key="letters_switch"
+            android:order="0"
+            android:persistent="false"
+            android:title="@string/letters_switch" />
+        <Preference
+            android:key="letters_empty"
+            android:order="0"
+            android:persistent="false"
+            android:selectable="false"
+            android:summary="@string/letters_empty_summary"
+            android:title="@string/letters_empty" />
+    </PreferenceCategory>
+
+    <PreferenceCategory
+        android:key="other_keys"
+        android:orderingFromXml="false"
+        android:summary="@string/other_keys_where"
+        android:title="@string/other_keys">
+        <Preference
+            android:key="buttons"
+            android:order="1000"
+            android:persistent="false"
+            android:summary="@string/buttons_summary"
+            android:title="@string/buttons" />
+    </PreferenceCategory>
+
+    <PreferenceCategory
+        android:key="options"
+        android:title="@string/options">
+        <ListPreference
+            android:entries="@array/free_letter_entries"
+            android:entryValues="@array/option_values"
+            android:key="free_letter"
+            android:persistent="false"
+            android:title="@string/free_letter" />
+        <ListPreference
+            android:entries="@array/contacts_entries"
+            android:entryValues="@array/option_values"
+            android:key="contacts"
+            android:persistent="false"
+            android:title="@string/contacts" />
+    </PreferenceCategory>
+
+    <Preference
+        android:key="nothing_found"
+        android:persistent="false"
+        android:selectable="false"
+        android:title="@string/nothing_found" />
+</PreferenceScreen>

@@ -1,0 +1,14 @@
+// SPDX-License-Identifier: MIT
+
+package {
+    default_applicable_licenses: ["packages_apps_OpenPhysicalKeyboard_license"],
+}
+
+// Key handler. LineageOS loads it into the system process if the phone's overlay names it, see
+// docs/port.md. A library of its own keeps the code of the app out of that process.
+java_library {
+    name: "opk-key-handler",
+    srcs: ["src/**/*.java"],
+    installable: true,
+    system_ext_specific: true,
+}

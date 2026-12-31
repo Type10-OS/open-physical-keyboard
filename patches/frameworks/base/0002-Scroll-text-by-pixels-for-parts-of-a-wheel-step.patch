@@ -1,0 +1,62 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Type10 OS <noreply@type10.org>
+Date: Thu, 1 Jan 2026 12:00:00 +0000
+Subject: [PATCH 2/7] Scroll text by pixels for parts of a wheel step
+
+A text view rounds each movement of a wheel up to a whole line. A
+high-resolution wheel reports many small parts of a step, and each of them
+scrolled a line. Scroll by pixels for these, as other views do.
+---
+ .../text/method/BaseMovementMethod.java       | 22 ++++++++++++++++++-
+ 1 file changed, 21 insertions(+), 1 deletion(-)
+
+diff --git a/core/java/android/text/method/BaseMovementMethod.java b/core/java/android/text/method/BaseMovementMethod.java
+index 3263a59..9460409 100644
+--- a/core/java/android/text/method/BaseMovementMethod.java
++++ b/core/java/android/text/method/BaseMovementMethod.java
+@@ -19,9 +19,11 @@ package android.text.method;
+ import android.annotation.NonNull;
+ import android.text.Layout;
+ import android.text.Spannable;
++import android.util.MathUtils;
+ import android.view.InputDevice;
+ import android.view.KeyEvent;
+ import android.view.MotionEvent;
++import android.view.ViewConfiguration;
+ import android.widget.TextView;
+ 
+ /**
+@@ -112,7 +114,13 @@ public class BaseMovementMethod implements MovementMethod {
+                     } else if (hscroll > 0) {
+                         handled |= scrollRight(widget, text, (int)Math.ceil(hscroll));
+                     }
+-                    if (vscroll < 0) {
++                    if (vscroll % 1 != 0) {
++                        // Not a whole number of wheel steps. A line for each part of one would
++                        // be far too much.
++                        final float factor = ViewConfiguration.get(widget.getContext())
++                                .getScaledVerticalScrollFactor();
++                        handled |= scrollByPixels(widget, Math.round(vscroll * factor));
++                    } else if (vscroll < 0) {
+                         handled |= scrollUp(widget, text, (int)Math.ceil(-vscroll));
+                     } else if (vscroll > 0) {
+                         handled |= scrollDown(widget, text, (int)Math.ceil(vscroll));
+@@ -552,6 +560,18 @@ public class BaseMovementMethod implements MovementMethod {
+         return false;
+     }
+ 
++    private boolean scrollByPixels(TextView widget, int distance) {
++        final Layout layout = widget.getLayout();
++        final int limit = Math.max(layout.getHeight() - getInnerHeight(widget), 0);
++        final int top = widget.getScrollY();
++        final int newTop = MathUtils.constrain(top + distance, 0, limit);
++        if (newTop == top) {
++            return false;
++        }
++        Touch.scrollTo(widget, layout, widget.getScrollX(), newTop);
++        return true;
++    }
++
+     /**
+      * Performs a scroll down action.
+      * Scrolls down by the specified number of lines.

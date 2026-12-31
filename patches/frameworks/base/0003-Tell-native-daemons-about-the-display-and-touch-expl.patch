@@ -1,0 +1,152 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Type10 OS <noreply@type10.org>
+Date: Thu, 1 Jan 2026 12:00:00 +0000
+Subject: [PATCH 3/7] Tell native daemons about the display and touch
+ exploration
+
+The daemon for the touch surface on the keys lights them with the display and
+scrolls with a virtual wheel where a touch would be a gesture of the screen
+reader.
+
+Set sys.opk.display_brightness to the target brightness of the default display
+while it is on and the phone is awake, and to -1 otherwise. The always-on
+display is on for its first seconds, so the state of the display is not enough.
+DisplayPowerController sets its debug.tracing properties for the same changes,
+but those are to be removed. Set sys.opk.touch_exploration to 1 while the
+accessibility input filter explores by touch, and to 0 otherwise.
+---
+ .../AccessibilityManagerService.java          | 24 ++++++++++++++
+ .../display/DisplayPowerController.java       | 32 +++++++++++++++++++
+ 2 files changed, 56 insertions(+)
+
+diff --git a/services/accessibility/java/com/android/server/accessibility/AccessibilityManagerService.java b/services/accessibility/java/com/android/server/accessibility/AccessibilityManagerService.java
+index ca079f8..1e29dcb 100644
+--- a/services/accessibility/java/com/android/server/accessibility/AccessibilityManagerService.java
++++ b/services/accessibility/java/com/android/server/accessibility/AccessibilityManagerService.java
+@@ -142,6 +142,7 @@ import android.os.ResultReceiver;
+ import android.os.ServiceManager;
+ import android.os.ShellCallback;
+ import android.os.SystemClock;
++import android.os.SystemProperties;
+ import android.os.UserHandle;
+ import android.os.UserManager;
+ import android.provider.Settings;
+@@ -285,6 +286,12 @@ public class AccessibilityManagerService extends IAccessibilityManager.Stub
+ 
+     private static final String GET_WINDOW_TOKEN = "getWindowToken";
+ 
++    /**
++     * System property that tells native daemons whether touch exploration takes the touches on the
++     * display as gestures of its own: 1 or 0.
++     */
++    private static final String PROP_TOUCH_EXPLORATION = "sys.opk.touch_exploration";
++
+     private static final String SET_PIP_ACTION_REPLACEMENT =
+             "setPictureInPictureActionReplacingConnection";
+ 
+@@ -3578,6 +3585,7 @@ public class AccessibilityManagerService extends IAccessibilityManager.Stub
+ 
+         boolean setInputFilter = false;
+         AccessibilityInputFilter inputFilter = null;
++        final boolean touchExploration;
+         synchronized (mLock) {
+             int flags = 0;
+             if (userState.isMagnificationSingleFingerTripleTapEnabledLocked()) {
+@@ -3604,6 +3612,8 @@ public class AccessibilityManagerService extends IAccessibilityManager.Stub
+                     flags |= AccessibilityInputFilter.FLAG_REQUEST_2_FINGER_PASSTHROUGH;
+                 }
+             }
++            touchExploration =
++                    (flags & AccessibilityInputFilter.FLAG_FEATURE_TOUCH_EXPLORATION) != 0;
+             if (userState.isFilterKeyEventsEnabledLocked()) {
+                 flags |= AccessibilityInputFilter.FLAG_FEATURE_FILTER_KEY_EVENTS;
+             }
+@@ -3674,6 +3684,20 @@ public class AccessibilityManagerService extends IAccessibilityManager.Stub
+             mWindowManagerService.setInputFilter(inputFilter);
+             mProxyManager.setAccessibilityInputFilter(inputFilter);
+         }
++        publishTouchExploration(touchExploration);
++    }
++
++    private void publishTouchExploration(boolean enabled) {
++        final String value = enabled ? "1" : "0";
++        // The property outlives a restart of the system server.
++        if (value.equals(SystemProperties.get(PROP_TOUCH_EXPLORATION))) {
++            return;
++        }
++        try {
++            SystemProperties.set(PROP_TOUCH_EXPLORATION, value);
++        } catch (RuntimeException e) {
++            Slog.w(LOG_TAG, "Could not set " + PROP_TOUCH_EXPLORATION, e);
++        }
+     }
+ 
+     private void showEnableTouchExplorationDialog(final AccessibilityServiceConnection service) {
+diff --git a/services/core/java/com/android/server/display/DisplayPowerController.java b/services/core/java/com/android/server/display/DisplayPowerController.java
+index f839a31..ffc7430 100644
+--- a/services/core/java/com/android/server/display/DisplayPowerController.java
++++ b/services/core/java/com/android/server/display/DisplayPowerController.java
+@@ -150,6 +150,12 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
+     private static final String SCREEN_ON_BLOCKED_TRACE_NAME = "Screen on blocked";
+     private static final String SCREEN_OFF_BLOCKED_TRACE_NAME = "Screen off blocked";
+ 
++    /**
++     * System property that tells native daemons the target brightness of the default display, from
++     * 0 to 1, or {@link PowerManager#BRIGHTNESS_OFF_FLOAT} while it is off or the phone is asleep.
++     */
++    private static final String PROP_DISPLAY_BRIGHTNESS = "sys.opk.display_brightness";
++
+     private static final String TAG = "DisplayPowerController";
+     // To enable these logs, run:
+     // 'adb shell setprop persist.log.tag.DisplayPowerController DEBUG && adb reboot'
+@@ -444,6 +450,12 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
+     private ObjectAnimator mColorFadeOffAnimator;
+     private DualRampAnimator<DisplayPowerState> mScreenBrightnessRampAnimator;
+ 
++    // The brightness the animator was last sent to.
++    private float mTargetBrightness = PowerManager.BRIGHTNESS_OFF_FLOAT;
++
++    // The value last written to PROP_DISPLAY_BRIGHTNESS.
++    private float mPublishedBrightness = Float.NaN;
++
+     // True if this DisplayPowerController has been stopped and should no longer be running.
+     private boolean mStopped;
+ 
+@@ -1622,6 +1634,7 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
+         } else {
+             brightnessAdjusted = saveBrightnessInfo(getScreenBrightnessSetting(), clampedState);
+         }
++        publishDisplayBrightness(state);
+ 
+         // Only notify if the brightness adjustment is not temporary (i.e. slider has been released)
+         if (brightnessAdjusted && !brightnessIsTemporary) {
+@@ -2213,10 +2226,29 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
+                         + " value=" + propertyValue + " " + e.getMessage());
+             }
+ 
++            mTargetBrightness = target;
+             noteScreenBrightness(target);
+         }
+     }
+ 
++    private void publishDisplayBrightness(int state) {
++        if (mDisplayId != Display.DEFAULT_DISPLAY) {
++            return;
++        }
++        // The always-on display starts in STATE_ON, when the phone is already asleep.
++        final float brightness = state == Display.STATE_ON && mPowerRequest.isBrightOrDim()
++                ? mTargetBrightness : PowerManager.BRIGHTNESS_OFF_FLOAT;
++        if (brightness == mPublishedBrightness) {
++            return;
++        }
++        mPublishedBrightness = brightness;
++        try {
++            SystemProperties.set(PROP_DISPLAY_BRIGHTNESS, String.valueOf(brightness));
++        } catch (RuntimeException e) {
++            Slog.w(mTag, "Could not set " + PROP_DISPLAY_BRIGHTNESS, e);
++        }
++    }
++
+     private void animateScreenStateChange(
+             int target, @Display.StateReason int reason, boolean performScreenOffTransition) {
+         // If there is already an animation in progress, don't interfere with it.

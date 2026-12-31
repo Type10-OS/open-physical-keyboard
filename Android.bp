@@ -1,0 +1,12 @@
+// SPDX-License-Identifier: MIT
+
+package {
+    default_applicable_licenses: ["packages_apps_OpenPhysicalKeyboard_license"],
+}
+
+license {
+    name: "packages_apps_OpenPhysicalKeyboard_license",
+    visibility: [":__subpackages__"],
+    license_kinds: ["SPDX-license-identifier-MIT"],
+    license_text: ["LICENSE"],
+}

@@ -1,0 +1,407 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Type10 OS <noreply@type10.org>
+Date: Thu, 1 Jan 2026 12:00:00 +0000
+Subject: [PATCH 2/3] Open apps with the letters of a physical keyboard
+
+A letter pressed on the home screen did nothing. Let a short and a long press
+open what the user has set in the app OpenPhysicalKeyboard, which keeps the
+list. It is read once and again when it changes. Without that app the launcher
+behaves as before.
+
+Apps start as with a tap on their icon, so protected apps ask for the PIN and
+paused work apps ask first. Everything else, such as the flashlight or a
+contact, is run by that app. If the user has chosen so, letters without a
+shortcut search the apps. Holding a letter that has no long press opens the
+page where one can be chosen.
+
+A long press is felt when it is recognised, but acts on release. Android goes
+on repeating a held key in the window that opens, whose text field would get
+the letter many times.
+---
+ AndroidManifest-common.xml                    |   4 +
+ src/com/android/launcher3/Launcher.java       |   2 +
+ .../android/launcher3/util/KeyShortcuts.java  | 292 ++++++++++++++++++
+ .../util/KeyboardShortcutsDelegate.java       |  18 ++
+ 4 files changed, 316 insertions(+)
+ create mode 100644 src/com/android/launcher3/util/KeyShortcuts.java
+
+diff --git a/AndroidManifest-common.xml b/AndroidManifest-common.xml
+index 384a217..4358c03 100644
+--- a/AndroidManifest-common.xml
++++ b/AndroidManifest-common.xml
+@@ -101,6 +101,10 @@
+         <meta-data android:name="android.nfc.disable_beam_default"
+                        android:value="true" />
+ 
++        <!-- Tells the app OpenPhysicalKeyboard that letters open apps here. -->
++        <meta-data android:name="org.opk.keyboard.letters"
++                       android:value="true" />
++
+         <activity android:name="com.android.launcher3.dragndrop.AddItemActivity"
+             android:theme="@style/AddItemActivityTheme"
+             android:excludeFromRecents="true"
+diff --git a/src/com/android/launcher3/Launcher.java b/src/com/android/launcher3/Launcher.java
+index 9d3341a..b7f8e79 100644
+--- a/src/com/android/launcher3/Launcher.java
++++ b/src/com/android/launcher3/Launcher.java
+@@ -482,6 +482,7 @@ public class Launcher extends StatefulActivity<LauncherState>
+ 
+         // For handling default keys
+         setDefaultKeyMode(DEFAULT_KEYS_SEARCH_LOCAL);
++        mKeyboardShortcutsDelegate.onCreate();
+ 
+         setContentView(getRootView());
+         getRootView().dispatchInsets();
+@@ -1580,6 +1581,7 @@ public class Launcher extends StatefulActivity<LauncherState>
+     public void onDestroy() {
+         super.onDestroy();
+         ACTIVITY_TRACKER.onContextDestroyed(this);
++        mKeyboardShortcutsDelegate.onDestroy();
+ 
+         if (mNaturalScrollingChangedSafeCloseable != null) {
+             mNaturalScrollingChangedSafeCloseable.close();
+diff --git a/src/com/android/launcher3/util/KeyShortcuts.java b/src/com/android/launcher3/util/KeyShortcuts.java
+new file mode 100644
+index 0000000..0f737c1
+--- /dev/null
++++ b/src/com/android/launcher3/util/KeyShortcuts.java
+@@ -0,0 +1,292 @@
++/*
++ * SPDX-FileCopyrightText: 2026 Type10 OS
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.launcher3.util;
++
++import static com.android.launcher3.LauncherState.ALL_APPS;
++import static com.android.launcher3.LauncherState.NORMAL;
++import static com.android.launcher3.util.Executors.MAIN_EXECUTOR;
++import static com.android.launcher3.util.Executors.UI_HELPER_EXECUTOR;
++
++import android.content.ComponentName;
++import android.content.ContentProviderClient;
++import android.content.Context;
++import android.content.Intent;
++import android.content.pm.PackageManager;
++import android.content.pm.ProviderInfo;
++import android.database.ContentObserver;
++import android.database.Cursor;
++import android.net.Uri;
++import android.os.Bundle;
++import android.os.RemoteException;
++import android.os.UserHandle;
++import android.util.Log;
++import android.view.HapticFeedbackConstants;
++import android.view.KeyEvent;
++import android.view.ViewConfiguration;
++
++import androidx.annotation.Nullable;
++
++import com.android.launcher3.AbstractFloatingView;
++import com.android.launcher3.ExtendedEditText;
++import com.android.launcher3.Launcher;
++import com.android.launcher3.model.data.AppInfo;
++import com.android.launcher3.pm.UserCache;
++import com.android.launcher3.touch.ItemClickHandler;
++
++import java.util.HashMap;
++import java.util.Map;
++
++/**
++ * Opens apps with the letters of a physical keyboard while the home screen is shown. The app
++ * OpenPhysicalKeyboard keeps the list. Apps start here, as with a tap on their icon; everything
++ * else runs there. Without that app, or with nothing set, letters do what they did before.
++ */
++public class KeyShortcuts {
++
++    private static final String TAG = "KeyShortcuts";
++
++    private static final String AUTHORITY = "org.opk.keyboard.shortcuts";
++    private static final Uri PROVIDER = Uri.parse("content://" + AUTHORITY);
++    private static final Uri LETTERS = Uri.withAppendedPath(PROVIDER, "letters");
++
++    /** Page of that app for one key. Extras: "key", such as "M", and "long". */
++    private static final String ACTION_EDIT = "org.opk.keyboard.EDIT";
++
++    /** @param component null if it opens no app */
++    private record Shortcut(@Nullable ComponentName component, boolean work) {}
++
++    /**
++     * What the letters do.
++     *
++     * @param search whether a letter without a shortcut searches the apps
++     * @param shortcuts by letter and press, such as "M.short" and "M.long"
++     */
++    private record Letters(boolean enabled, boolean search, Map<String, Shortcut> shortcuts) {}
++
++    private static final Letters OFF = new Letters(false, false, Map.of());
++
++    private final Launcher mLauncher;
++    private final Runnable mOnHeld = this::onHeld;
++    private final ContentObserver mObserver = new ContentObserver(null) {
++        @Override
++        public void onChange(boolean selfChange) {
++            UI_HELPER_EXECUTOR.execute(KeyShortcuts.this::load);
++        }
++    };
++
++    private Letters mLetters = OFF;
++    @Nullable
++    private String mPackage;
++
++    /** The press of the letter that is held, and whether it is a long one by now. */
++    @Nullable
++    private KeyEvent mHeld;
++    private boolean mIsLong;
++
++    public KeyShortcuts(Launcher launcher) {
++        mLauncher = launcher;
++        Context context = launcher.getApplicationContext();
++        UI_HELPER_EXECUTOR.execute(() -> {
++            // Only an app of the system can hold the list.
++            ProviderInfo provider = context.getPackageManager().resolveContentProvider(
++                    AUTHORITY, PackageManager.MATCH_SYSTEM_ONLY);
++            if (provider != null) {
++                context.getContentResolver().registerContentObserver(LETTERS, false, mObserver);
++                MAIN_EXECUTOR.execute(() -> mPackage = provider.packageName);
++                load();
++            }
++        });
++    }
++
++    /** Must be called when the launcher is destroyed. */
++    public void close() {
++        MAIN_EXECUTOR.getHandler().removeCallbacks(mOnHeld);
++        // After the registration, which runs there too.
++        Context context = mLauncher.getApplicationContext();
++        UI_HELPER_EXECUTOR.execute(
++                () -> context.getContentResolver().unregisterContentObserver(mObserver));
++    }
++
++    private void load() {
++        Letters letters = OFF;
++        try (ContentProviderClient client = mLauncher.getApplicationContext().getContentResolver()
++                .acquireUnstableContentProviderClient(PROVIDER);
++                Cursor rows = client == null
++                        ? null : client.query(LETTERS, null, null, null, null)) {
++            if (rows != null) {
++                letters = read(rows);
++            }
++        } catch (RemoteException | RuntimeException e) {
++            // Better the list from before than none.
++            Log.w(TAG, "Cannot read the shortcuts", e);
++            return;
++        }
++        Letters loaded = letters;
++        MAIN_EXECUTOR.execute(() -> mLetters = loaded);
++    }
++
++    private static Letters read(Cursor rows) {
++        Map<String, Shortcut> shortcuts = new HashMap<>();
++        int letter = rows.getColumnIndexOrThrow("letter");
++        int isLong = rows.getColumnIndexOrThrow("long");
++        int component = rows.getColumnIndexOrThrow("component");
++        int work = rows.getColumnIndexOrThrow("work");
++        while (rows.moveToNext()) {
++            String app = rows.getString(component);
++            shortcuts.put(name(rows.getString(letter), rows.getInt(isLong) != 0),
++                    new Shortcut(app == null ? null : ComponentName.unflattenFromString(app),
++                            rows.getInt(work) != 0));
++        }
++        Bundle options = rows.getExtras();
++        return new Letters(options.getBoolean("enabled"), options.getBoolean("search"), shortcuts);
++    }
++
++    private static String name(String letter, boolean isLong) {
++        return letter + (isLong ? ".long" : ".short");
++    }
++
++    private static String letter(int keyCode) {
++        return String.valueOf((char) ('A' + keyCode - KeyEvent.KEYCODE_A));
++    }
++
++    /** Whether the key is used. */
++    public boolean onKeyDown(int keyCode, KeyEvent event) {
++        if (!mLetters.enabled || keyCode < KeyEvent.KEYCODE_A || keyCode > KeyEvent.KEYCODE_Z
++                || !event.hasNoModifiers()) {
++            cancel();
++            return false;
++        }
++        if (mLauncher.isInState(ALL_APPS)) {
++            return mLetters.search && type(event);
++        }
++        if (!isHomeScreen()) {
++            cancel();
++            return false;
++        }
++        if (event.getRepeatCount() > 0) {
++            // Also of a key that was pressed in the app before.
++            return true;
++        }
++        if (mHeld != null && isFree(mHeld.getKeyCode())) {
++            // Somebody types and has not released the first letter yet.
++            search(mHeld);
++            return type(event);
++        }
++        cancel();
++        mHeld = new KeyEvent(event);
++        event.startTracking();
++        MAIN_EXECUTOR.getHandler().postDelayed(mOnHeld, ViewConfiguration.getLongPressTimeout());
++        return true;
++    }
++
++    /** Whether the key is used. */
++    public boolean onKeyUp(int keyCode, KeyEvent event) {
++        if (mHeld == null || keyCode != mHeld.getKeyCode()) {
++            return false;
++        }
++        KeyEvent held = mHeld;
++        boolean isLong = mIsLong;
++        cancel();
++        if (!event.isTracking() || event.isCanceled() || !isHomeScreen()) {
++            return true;
++        }
++        String press = name(letter(keyCode), isLong);
++        Shortcut shortcut = mLetters.shortcuts.get(press);
++        if (shortcut != null) {
++            open(shortcut, press);
++        } else if (isLong) {
++            edit(letter(keyCode));
++        } else if (isFree(keyCode)) {
++            search(held);
++        }
++        return true;
++    }
++
++    /**
++     * The long press is recognised, but acts on release: Android goes on repeating a held key in
++     * the window that opens.
++     */
++    private void onHeld() {
++        if (isHomeScreen() && mLauncher.hasWindowFocus()) {
++            mIsLong = true;
++            mLauncher.getRootView().performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
++        } else {
++            mHeld = null;
++        }
++    }
++
++    private void cancel() {
++        MAIN_EXECUTOR.getHandler().removeCallbacks(mOnHeld);
++        mHeld = null;
++        mIsLong = false;
++    }
++
++    private boolean isHomeScreen() {
++        return mLauncher.isInState(NORMAL)
++                && AbstractFloatingView.getTopOpenView(mLauncher) == null
++                && !mLauncher.getDragController().isDragging();
++    }
++
++    /** Whether a short press of a letter searches. */
++    private boolean isFree(int keyCode) {
++        return mLetters.search && !mLetters.shortcuts.containsKey(name(letter(keyCode), false));
++    }
++
++    private void open(Shortcut shortcut, String press) {
++        AppInfo app = find(shortcut);
++        if (app != null) {
++            // Asks for the PIN if the app is protected, and about a paused work profile.
++            ItemClickHandler.onClickAppShortcut(null, app.makeWorkspaceItem(mLauncher), mLauncher);
++            return;
++        }
++        Context context = mLauncher.getApplicationContext();
++        UI_HELPER_EXECUTOR.execute(() -> {
++            try (ContentProviderClient client = context.getContentResolver()
++                    .acquireUnstableContentProviderClient(PROVIDER)) {
++                if (client != null) {
++                    client.call("run", press, null);
++                }
++            } catch (RemoteException | RuntimeException e) {
++                Log.w(TAG, "Cannot run a shortcut", e);
++            }
++        });
++    }
++
++    @Nullable
++    private AppInfo find(Shortcut shortcut) {
++        if (shortcut.component == null) {
++            return null;
++        }
++        UserCache users = UserCache.getInstance(mLauncher);
++        for (UserHandle user : users.getUserProfiles()) {
++            UserIconInfo info = users.getUserInfo(user);
++            if (shortcut.work ? info.isWork() : info.isMain()) {
++                return mLauncher.getAppsView().getAppsStore()
++                        .getApp(new ComponentKey(shortcut.component, user));
++            }
++        }
++        return null;
++    }
++
++    private void edit(String letter) {
++        mLauncher.startActivitySafely(null, new Intent(ACTION_EDIT)
++                .setPackage(mPackage)
++                .putExtra("key", letter)
++                .putExtra("long", true), null);
++    }
++
++    private void search(KeyEvent event) {
++        cancel();
++        mLauncher.toggleAllApps(/* focusSearch= */ true);
++        type(event);
++    }
++
++    /** Types into the search field, which gets the focus only when the drawer is open. */
++    private boolean type(KeyEvent event) {
++        ExtendedEditText field = mLauncher.getAppsView().getSearchUiManager().getEditText();
++        return field != null && !field.isFocused() && field.onKeyDown(event.getKeyCode(), event);
++    }
++}
+diff --git a/src/com/android/launcher3/util/KeyboardShortcutsDelegate.java b/src/com/android/launcher3/util/KeyboardShortcutsDelegate.java
+index 8adb842..018470d 100644
+--- a/src/com/android/launcher3/util/KeyboardShortcutsDelegate.java
++++ b/src/com/android/launcher3/util/KeyboardShortcutsDelegate.java
+@@ -46,10 +46,22 @@ public class KeyboardShortcutsDelegate {
+ 
+     Launcher mLauncher;
+ 
++    /** Null before {@link #onCreate} and after {@link #onDestroy}. */
++    private KeyShortcuts mKeyShortcuts;
++
+     public KeyboardShortcutsDelegate(Launcher launcher) {
+         mLauncher = launcher;
+     }
+ 
++    public void onCreate() {
++        mKeyShortcuts = new KeyShortcuts(mLauncher);
++    }
++
++    public void onDestroy() {
++        mKeyShortcuts.close();
++        mKeyShortcuts = null;
++    }
++
+     /**
+      * Populates the list of shortcuts.
+      */
+@@ -112,6 +124,9 @@ public class KeyboardShortcutsDelegate {
+      * @see android.view.KeyEvent
+      */
+     public Boolean onKeyDown(int keyCode, KeyEvent event) {
++        if (mKeyShortcuts != null && mKeyShortcuts.onKeyDown(keyCode, event)) {
++            return true;
++        }
+         // L1/R1 scrolling
+         if (mLauncher.isInState(NORMAL) && AbstractFloatingView.getTopOpenView(mLauncher) == null) {
+             boolean isL1 = keyCode == KeyEvent.KEYCODE_BUTTON_L1;
+@@ -157,6 +172,9 @@ public class KeyboardShortcutsDelegate {
+      * @see android.view.KeyEvent
+      */
+     public Boolean onKeyUp(int keyCode, KeyEvent event) {
++        if (mKeyShortcuts != null && mKeyShortcuts.onKeyUp(keyCode, event)) {
++            return true;
++        }
+         if (keyCode == KeyEvent.KEYCODE_MENU) {
+             // KEYCODE_MENU is sent by some tests, for example
+             // LauncherJankTests#testWidgetsContainerFling. Don't just remove its handling.

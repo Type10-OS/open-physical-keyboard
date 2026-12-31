@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MIT -->
+<resources>
+    <string name="title">Swipe gestures &amp; backlight</string>
+    <string name="summary">Scrolling, text cursor, touchpad</string>
+    <string name="reset">Reset to default</string>
+    <!-- A value set over adb that is not one of the named steps. -->
+    <string name="custom">Custom (%1$d)</string>
+
+    <string name="gestures">Swipe gestures</string>
+    <string name="mode">Swipe action</string>
+    <string name="second">With programmable key held</string>
+    <string name="mode_scroll">Scroll</string>
+    <string name="mode_cursor">Move text cursor</string>
+    <string name="mode_touchpad">Touchpad</string>
+    <string name="mode_off">No action</string>
+    <string name="fn">Switch with Fn key</string>
+    <string name="fn_summary">Tap Fn to switch between the two actions</string>
+    <string name="sensitivity">Swipe sensitivity</string>
+    <string name="sensitivity_high">High</string>
+    <string name="sensitivity_medium">Medium</string>
+    <string name="sensitivity_low">Low</string>
+    <string name="pause">Ignore swipes after typing</string>
+    <string name="pause_off">Off</string>
+    <string name="pause_500">0.5 seconds</string>
+    <string name="pause_1000">1 second</string>
+
+    <string name="scrolling">Scrolling</string>
+    <string name="speed">Scroll speed</string>
+    <!-- For example 1.25× -->
+    <string name="speed_value">%1$.2f×</string>
+    <string name="horizontal">Horizontal scrolling</string>
+    <string name="horizontal_summary">Not available in text fields</string>
+    <string name="reverse">Reverse scrolling</string>
+    <string name="reverse_summary">Content moves down when you swipe up</string>
+    <string name="shade">Open notifications</string>
+    <string name="shade_summary">Swipe down on the keyboard from the home screen</string>
+    <string name="shade_summary_reverse">Swipe up on the keyboard from the home screen</string>
+
+    <string name="cursor_touchpad">Text cursor &amp; touchpad</string>
+    <string name="cursor_speed">Text cursor speed</string>
+    <string name="cursor_slow">Slow</string>
+    <string name="cursor_medium">Medium</string>
+    <string name="cursor_fast">Fast</string>
+    <string name="touchpad_gestures">Touchpad gestures</string>
+    <string name="touchpad_gestures_summary">Tap to click, swipe the right edge to scroll</string>
+    <string name="drag">Tap and drag</string>
+    <string name="drag_summary">Double-tap and hold to drag or long-press</string>
+
+    <string name="backlight_category">Backlight</string>
+    <string name="backlight">Keyboard backlight</string>
+    <string name="brightness">Brightness</string>
+    <string name="brightness_value">%1$d%%</string>
+    <string name="dim">Follow display brightness</string>
+    <string name="turn_off">Turn off with display</string>
+    <string name="turn_off_off">Backlight stays on and uses more battery</string>
+    <string name="timeout">Backlight timeout</string>
+    <string name="timeout_never">Never</string>
+    <string name="timeout_5">5 seconds</string>
+    <string name="timeout_10">10 seconds</string>
+    <string name="timeout_30">30 seconds</string>
+    <string name="timeout_60">1 minute</string>
+</resources>

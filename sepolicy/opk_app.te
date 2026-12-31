@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: MIT
+#
+# Settings page and shortcuts (app/). Its own domain, so that no other platform app can set
+# opk_prop.
+type opk_app, domain, coredomain;
+
+app_domain(opk_app)
+
+# The services every app may use, enough for an activity.
+allow opk_app app_api_service:service_manager find;
+
+# Asks whether a number is an emergency number, which a shortcut must not call.
+allow opk_app radio_service:service_manager find;
+
+set_prop(opk_app, opk_prop)
+set_prop(opk_app, opk_launcher_prop)

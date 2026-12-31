@@ -1,0 +1,164 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MIT -->
+<!-- Texts of the overview, the sheets of the keys, the pages for choosing and the shortcuts. -->
+<resources>
+    <string name="overview">Keys &amp; gestures</string>
+    <string name="overview_summary">Shortcuts, swiping, keyboard light</string>
+
+    <string name="hint">Tap a key here, or press it on the keyboard</string>
+    <string name="hint_no_drawing">Press a key on the keyboard to choose what it does</string>
+    <string name="programmable">Programmable</string>
+    <string name="home_app">Your home app does not support letter shortcuts</string>
+    <string name="home_app_change">Change</string>
+    <string name="letters">Letters</string>
+    <string name="letters_where">On the home screen</string>
+    <string name="letters_switch">Letter shortcuts</string>
+    <!-- Name of a key, such as "Fn key" -->
+    <string name="letters_anywhere">Also with %1$s + letter in all apps</string>
+    <string name="letters_empty">No shortcuts yet</string>
+    <string name="letters_empty_summary">On the home screen, hold a letter to choose what it opens</string>
+    <string name="other_keys">Other keys</string>
+    <string name="other_keys_where">In all apps</string>
+    <string name="space_where">Outside text fields</string>
+    <string name="buttons">Buttons</string>
+    <string name="buttons_summary">More for Home, Back and the programmable key</string>
+    <string name="options">Options</string>
+    <string name="free_letter">Letters without a shortcut</string>
+    <string name="free_letter_none">Do nothing</string>
+    <string name="free_letter_search">Search apps</string>
+    <string name="contacts">Contacts</string>
+    <string name="contacts_show">Show the number first</string>
+    <string name="contacts_call">Call at once</string>
+
+    <string name="search">Search</string>
+    <string name="nothing_found">Nothing found</string>
+    <string name="undo">Undo</string>
+    <string name="export">Export</string>
+    <string name="export_file" translatable="false">keyboard-shortcuts.json</string>
+    <string name="export_title">Export shortcuts?</string>
+    <string name="export_contacts">The file contains the names and numbers of your contacts.</string>
+    <string name="export_failed">The file could not be written</string>
+    <string name="import_">Import</string>
+    <string name="import_title">Replace all shortcuts?</string>
+    <plurals name="import_count">
+        <item quantity="one">The file has %1$d shortcut.</item>
+        <item quantity="other">The file has %1$d shortcuts.</item>
+    </plurals>
+    <plurals name="import_left_out">
+        <item quantity="one">%1$d is left out because this phone does not have the key or function.</item>
+        <item quantity="other">%1$d are left out because this phone does not have the key or function.</item>
+    </plurals>
+    <string name="import_contacts">Contacts show the number first.</string>
+    <string name="import_bad">This file cannot be read</string>
+    <string name="import_newer">This file needs a newer version</string>
+    <string name="reset_all">Reset all keys</string>
+    <string name="reset_all_title">Reset all keys?</string>
+    <string name="reset_all_text">This removes all shortcuts and restores every key.</string>
+    <string name="reset_all_button">Reset</string>
+    <string name="removed">Shortcut removed</string>
+
+    <!-- The key with the letter -->
+    <string name="key_letter">%1$s key</string>
+    <string name="key_shift_left">Left Shift key</string>
+    <string name="key_shift_right">Right Shift key</string>
+    <string name="key_alt">Alt key</string>
+    <string name="key_sym">Sym key</string>
+    <string name="key_fn">Fn key</string>
+    <string name="key_home">Home key</string>
+    <string name="key_back">Back key</string>
+    <string name="key_recents">Recents key</string>
+    <string name="key_space">Space bar</string>
+    <string name="key_side">Programmable key</string>
+    <string name="key_side2">Second programmable key</string>
+
+    <string name="press_short">Short press</string>
+    <string name="press_press">Press</string>
+    <string name="press_long">Long press</string>
+    <string name="press_double">Double press</string>
+    <string name="not_set">Not set</string>
+    <!-- "Programmable key, long press" -->
+    <string name="key_and_press">%1$s, %2$s</string>
+    <!-- "Long press: Mail" -->
+    <string name="press_and_action">%1$s: %2$s</string>
+    <!-- Spoken for the cross: "Remove Mail from M key, long press" -->
+    <string name="remove">Remove %1$s from %2$s</string>
+    <!-- The key that works as a shortcut key -->
+    <string name="shortcut_key">%1$s, opens the shortcut of a letter</string>
+    <string name="reset_key">Reset key</string>
+
+    <string name="works_as">Works as</string>
+    <string name="works_as_default">%1$s (default)</string>
+    <string name="works_as_app">%1$s: %2$s</string>
+    <string name="as_shift">Shift</string>
+    <string name="as_ctrl">Ctrl</string>
+    <string name="as_alt">Alt</string>
+    <string name="as_sym">Sym</string>
+    <string name="as_fn">Fn</string>
+    <string name="as_tab">Tab</string>
+    <string name="as_esc">Esc</string>
+    <string name="as_home">Home</string>
+    <string name="as_back">Back</string>
+    <string name="as_recents">Recents</string>
+    <string name="as_action">Action</string>
+    <string name="as_play_pause">Play or pause</string>
+    <string name="as_shortcut">Shortcut key</string>
+    <string name="as_ptt">Push-to-talk</string>
+    <string name="as_none">None</string>
+    <!-- On a key of the drawing that is the shortcut key, "Fn+": together with a letter -->
+    <string name="short_shortcut">%1$s+</string>
+    <string name="short_ptt">PTT</string>
+
+    <string name="note_shift">With a shortcut, tapping this key no longer gives a capital</string>
+    <string name="note_symbols">With a shortcut, tapping this key no longer gives symbols</string>
+    <string name="note_ctrl">For example, Ctrl + C to copy</string>
+    <string name="note_action">A tap opens the app list</string>
+    <string name="note_shortcut">With a letter, opens the shortcut of the letter</string>
+    <string name="note_ptt">For apps that support push-to-talk keys</string>
+    <string name="note_fn">A tap also switches the swipe action</string>
+    <string name="note_side">Holding it also switches the swipe action</string>
+    <string name="note_space">Apps then no longer get the space bar for scrolling or pausing</string>
+    <!-- Name of a function such as Back -->
+    <string name="note_last">To change this key, let another key work as %1$s first</string>
+    <string name="note_user">Only the main user can choose another key</string>
+
+    <string name="suggestions">Suggestions</string>
+    <string name="suggestions_short">Suggestions for short press</string>
+    <string name="suggestions_long">Suggestions for long press</string>
+    <string name="all">All</string>
+    <string name="all_apps">All apps</string>
+    <string name="actions">Actions</string>
+    <string name="contact">Contact</string>
+    <string name="not_installed">Not installed</string>
+    <string name="set_short">Press %1$s to open %2$s</string>
+    <string name="set_long">Hold %1$s to open %2$s</string>
+    <string name="emergency_shown">Emergency numbers are only shown</string>
+    <!-- Shown when a key ends Silent or Vibrate -->
+    <string name="sound_on">Sound on</string>
+    <!-- Title of Android's prompt for the PIN or fingerprint, before a protected app opens -->
+    <string name="unlock_title">Protected app</string>
+
+    <string name="group_phone">Phone</string>
+    <string name="group_sound">Sound</string>
+    <string name="group_calls">Calls and camera</string>
+    <string name="group_keys">Keys</string>
+    <string name="group_more">More</string>
+    <string name="do_torch">Flashlight</string>
+    <string name="do_lock">Lock screen</string>
+    <string name="do_screenshot">Screenshot</string>
+    <string name="do_record">Screen recording</string>
+    <string name="do_notifications">Notifications</string>
+    <string name="do_silent">Silent</string>
+    <string name="do_vibrate">Vibrate</string>
+    <string name="do_play_pause">Play or pause</string>
+    <string name="do_next">Next track</string>
+    <string name="do_answer">Answer call</string>
+    <string name="do_call">Answer or end call</string>
+    <string name="do_photo">Take photo</string>
+    <string name="do_call_or_photo">Call or photo</string>
+    <string name="do_call_or_photo_summary">Answers or ends a call, otherwise takes a photo</string>
+    <string name="do_emergency">Emergency call screen</string>
+    <string name="do_emergency_summary">Dials nothing</string>
+    <string name="do_home">Home</string>
+    <string name="do_back">Back</string>
+    <string name="do_recents">Recents</string>
+</resources>

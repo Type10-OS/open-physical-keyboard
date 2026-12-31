@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MIT -->
+<resources>
+    <!-- A key of the drawing that has a function -->
+    <color name="key_set">@android:color/system_accent1_200</color>
+    <color name="key_set_text">@android:color/system_accent1_900</color>
+    <!-- Disc behind the picture of an action -->
+    <color name="action_disc">@android:color/system_neutral2_600</color>
+</resources>

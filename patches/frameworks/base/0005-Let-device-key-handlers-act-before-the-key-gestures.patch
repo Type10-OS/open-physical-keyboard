@@ -1,0 +1,46 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Type10 OS <noreply@type10.org>
+Date: Thu, 1 Jan 2026 12:00:00 +0000
+Subject: [PATCH 5/7] Let device key handlers act before the key gestures
+
+A device key handler could not take over Back, Recents or a key with a long
+press action. The gesture detector saw the key first and started its timers,
+so the action of the key ran in addition to that of the handler. Actions that
+run when the key goes down could not be stopped at all.
+
+Call the handlers just before the detector. Keys that no handler takes are
+handled as before.
+---
+ .../android/server/policy/PhoneWindowManager.java    | 12 +++++++-----
+ 1 file changed, 7 insertions(+), 5 deletions(-)
+
+diff --git a/services/core/java/com/android/server/policy/PhoneWindowManager.java b/services/core/java/com/android/server/policy/PhoneWindowManager.java
+index e17c6ae..b7711a0 100644
+--- a/services/core/java/com/android/server/policy/PhoneWindowManager.java
++++ b/services/core/java/com/android/server/policy/PhoneWindowManager.java
+@@ -5170,6 +5170,13 @@ public class PhoneWindowManager implements WindowManagerPolicy {
+         final int defaultDisplayState = mDefaultDisplay.getState();
+         final boolean isDefaultDisplayAwake = mDefaultDisplayPolicy.isAwake();
+         final boolean interactiveAndAwake = interactive && isDefaultDisplayAwake;
++
++        // Specific device key handling. A key that a handler takes is no gesture, so the handlers
++        // come before the detector, which would also run the actions of the key.
++        if (dispatchKeyToKeyHandlers(event)) {
++            return 0;
++        }
++
+         if (isKeyGestureTriggered) {
+             // If key gesture is triggered outside policy, reset gesture handlers here
+             mSingleKeyGestureDetector.reset();
+@@ -5188,11 +5195,6 @@ public class PhoneWindowManager implements WindowManagerPolicy {
+                         event.getDeviceId() > 0)
+                 && event.getRepeatCount() == 0;
+ 
+-        // Specific device key handling
+-        if (dispatchKeyToKeyHandlers(event)) {
+-            return 0;
+-        }
+-
+         // Handle special keys.
+         switch (keyCode) {
+             case KeyEvent.KEYCODE_BACK: {

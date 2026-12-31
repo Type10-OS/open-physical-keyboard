@@ -1,0 +1,180 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Type10 OS <noreply@type10.org>
+Date: Thu, 1 Jan 2026 12:00:00 +0000
+Subject: [PATCH] Let a wheel scroll the display without a pointer
+
+The keys of some phones are also a touch surface. In text fields their daemon
+scrolls with a virtual wheel, because a page can drop its text field when it
+is touched. A mouse would show its pointer and scroll what is below that, and
+a rotary encoder scrolls the focused view, which is the text field.
+
+A rotary encoder with rotary_encoder.scrolls_display in its IDC file now
+reports its scrolls as pointer events a third from the left and top of the
+display. Their source is the touchscreen, for which no pointer is shown, and
+the touchpad, whose scrolls web pages follow without an animation. The device
+has no motion range for them, so views add no fling of their own. While the
+display is turned by 90 degrees, nothing is reported. Other rotary encoders
+work as before.
+---
+ .../mapper/RotaryEncoderInputMapper.cpp       | 52 ++++++++++++++++++-
+ .../reader/mapper/RotaryEncoderInputMapper.h  | 11 ++++
+ .../tests/RotaryEncoderInputMapper_test.cpp   | 28 ++++++++++
+ 3 files changed, 90 insertions(+), 1 deletion(-)
+
+diff --git a/services/inputflinger/reader/mapper/RotaryEncoderInputMapper.cpp b/services/inputflinger/reader/mapper/RotaryEncoderInputMapper.cpp
+index 5266c45..031190a 100644
+--- a/services/inputflinger/reader/mapper/RotaryEncoderInputMapper.cpp
++++ b/services/inputflinger/reader/mapper/RotaryEncoderInputMapper.cpp
+@@ -105,6 +105,7 @@ std::list<NotifyArgs> RotaryEncoderInputMapper::reconfigure(nsecs_t when,
+         mRotaryEncoderScrollAccumulator.configure(getDeviceContext());
+ 
+         const PropertyMap& propertyMap = getDeviceContext().getConfiguration();
++        mScrollsDisplay = propertyMap.getBool("rotary_encoder.scrolls_display").value_or(false);
+         float slopThreshold = propertyMap.getInt("rotary_encoder.slop_threshold").value_or(0);
+         int32_t slopDurationNs = milliseconds_to_nanoseconds(
+                 propertyMap.getInt("rotary_encoder.slop_duration_ms").value_or(0));
+@@ -127,6 +128,16 @@ std::list<NotifyArgs> RotaryEncoderInputMapper::reconfigure(nsecs_t when,
+             } else {
+                 mOrientation = ui::ROTATION_0;
+             }
++            if (mScrollsDisplay && internalViewport) {
++                mDisplayId = internalViewport->displayId;
++                mScrollPoint = vec2(internalViewport->deviceWidth, internalViewport->deviceHeight);
++                // A third from the left and the top as shown. In the middle, the divider of a
++                // split screen would get the scrolls.
++                mScrollPoint /= 3;
++                if (mOrientation == ui::ROTATION_180) {
++                    mScrollPoint *= 2;
++                }
++            }
+         }
+     }
+     return out;
+@@ -143,7 +154,8 @@ std::list<NotifyArgs> RotaryEncoderInputMapper::process(const RawEvent& rawEvent
+     mRotaryEncoderScrollAccumulator.process(rawEvent);
+ 
+     if (rawEvent.type == EV_SYN && rawEvent.code == SYN_REPORT) {
+-        out += sync(rawEvent.when, rawEvent.readTime);
++        out += mScrollsDisplay ? scrollDisplay(rawEvent.when, rawEvent.readTime)
++                               : sync(rawEvent.when, rawEvent.readTime);
+     }
+     return out;
+ }
+@@ -212,4 +224,42 @@ std::list<NotifyArgs> RotaryEncoderInputMapper::sync(nsecs_t when, nsecs_t readT
+     return out;
+ }
+ 
++std::list<NotifyArgs> RotaryEncoderInputMapper::scrollDisplay(nsecs_t when, nsecs_t readTime) {
++    std::list<NotifyArgs> out;
++    const float scroll = mRotaryEncoderScrollAccumulator.getRelativeVWheel();
++    mRotaryEncoderScrollAccumulator.finishSync();
++    // On a display rotated by 90 degrees the wheel would turn sideways, and web pages and other
++    // views disagree about the direction of that.
++    const bool upright = mOrientation == ui::ROTATION_0 || mOrientation == ui::ROTATION_180;
++    if (scroll == 0 || !upright || !mDisplayId.isValid()) {
++        return out;
++    }
++
++    PointerCoords pointerCoords;
++    pointerCoords.clear();
++    pointerCoords.setAxisValue(AMOTION_EVENT_AXIS_X, mScrollPoint.x);
++    pointerCoords.setAxisValue(AMOTION_EVENT_AXIS_Y, mScrollPoint.y);
++    pointerCoords.setAxisValue(AMOTION_EVENT_AXIS_VSCROLL,
++                               mOrientation == ui::ROTATION_180 ? -scroll : scroll);
++
++    PointerProperties pointerProperties;
++    pointerProperties.clear();
++    pointerProperties.id = 0;
++    pointerProperties.toolType = ToolType::FINGER;
++
++    // A mouse as the source would show the pointer and move it here. The touchpad bit makes web
++    // pages follow each event at once: they animate the steps of other wheels. Without the meta
++    // state, as Shift would turn the wheel sideways and Ctrl would zoom.
++    out.push_back(NotifyMotionArgs(getContext()->getNextId(), when, readTime, getDeviceId(),
++                                   AINPUT_SOURCE_TOUCHSCREEN | AINPUT_SOURCE_TOUCHPAD, mDisplayId,
++                                   /*policyFlags=*/0, AMOTION_EVENT_ACTION_SCROLL,
++                                   /*actionButton=*/0, /*flags=*/0, AMETA_NONE, /*buttonState=*/0,
++                                   MotionClassification::NONE, /*pointerCount=*/1,
++                                   &pointerProperties, &pointerCoords, /*xPrecision=*/0,
++                                   /*yPrecision=*/0, AMOTION_EVENT_INVALID_CURSOR_POSITION,
++                                   AMOTION_EVENT_INVALID_CURSOR_POSITION, /*downTime=*/when,
++                                   /*videoFrames=*/{}));
++    return out;
++}
++
+ } // namespace android
+diff --git a/services/inputflinger/reader/mapper/RotaryEncoderInputMapper.h b/services/inputflinger/reader/mapper/RotaryEncoderInputMapper.h
+index 87d4cc2..2f6c0a7 100644
+--- a/services/inputflinger/reader/mapper/RotaryEncoderInputMapper.h
++++ b/services/inputflinger/reader/mapper/RotaryEncoderInputMapper.h
+@@ -16,6 +16,7 @@
+ 
+ #pragma once
+ 
++#include <math/vec2.h>
+ #include <ui/Rotation.h>
+ 
+ #include "CursorScrollAccumulator.h"
+@@ -64,6 +65,13 @@ private:
+     std::function<void(const char*, int64_t)> mTelemetryLogCounter;
+     ui::LogicalDisplayId mDisplayId = ui::LogicalDisplayId::INVALID;
+     std::unique_ptr<SlopController> mSlopController;
++    /**
++     * Whether to scroll what the display shows instead of the focused view.
++     * Provided via the `rotary_encoder.scrolls_display` IDC property.
++     */
++    bool mScrollsDisplay = false;
++    /** Where to scroll, in the natural orientation of the display. */
++    vec2 mScrollPoint{0, 0};
+ 
+     /** Amount of raw scrolls (pre-slop) not yet logged for telemetry. */
+     float mUnloggedScrolls = 0;
+@@ -77,6 +85,9 @@ private:
+                              std::function<void(const char*, int64_t)> expressLogCounter);
+     [[nodiscard]] std::list<NotifyArgs> sync(nsecs_t when, nsecs_t readTime);
+ 
++    /** Reports the scroll like that of a mouse wheel, but without a mouse pointer. */
++    [[nodiscard]] std::list<NotifyArgs> scrollDisplay(nsecs_t when, nsecs_t readTime);
++
+     /** Logs a given amount of scroll for telemetry. */
+     void logScroll(float scroll);
+ };
+diff --git a/services/inputflinger/tests/RotaryEncoderInputMapper_test.cpp b/services/inputflinger/tests/RotaryEncoderInputMapper_test.cpp
+index cca3459..9ba6192 100644
+--- a/services/inputflinger/tests/RotaryEncoderInputMapper_test.cpp
++++ b/services/inputflinger/tests/RotaryEncoderInputMapper_test.cpp
+@@ -184,6 +184,34 @@ TEST_F(RotaryEncoderInputMapperTest, HighResScrollIgnoresRegularScroll) {
+                                      WithScroll(0.5f)));
+ }
+ 
++TEST_F(RotaryEncoderInputMapperTest, ScrollsDisplay) {
++    mPropertyMap.addProperty("rotary_encoder.scrolls_display", "1");
++    EXPECT_CALL(mMockEventHub, hasRelativeAxis(EVENTHUB_ID, REL_WHEEL_HI_RES))
++            .WillRepeatedly(Return(true));
++    for (const auto rotation : {ui::ROTATION_0, ui::ROTATION_90, ui::ROTATION_180}) {
++        DisplayViewport viewport = createPrimaryViewport();
++        viewport.orientation = rotation;
++        mReaderConfiguration.setDisplayViewports({viewport});
++        mMapper = createInputMapper<RotaryEncoderInputMapper>(*mDeviceContext,
++                                                              mReaderConfiguration);
++
++        process(ARBITRARY_TIME, EV_REL, REL_WHEEL_HI_RES, 60);
++        process(ARBITRARY_TIME, EV_SYN, SYN_REPORT, 0);
++
++        if (rotation == ui::ROTATION_90) {
++            mFakeListener.assertNoEvents();
++            continue;
++        }
++        const float thirds = rotation == ui::ROTATION_0 ? 1 : 2;
++        mFakeListener.expectMotion(
++                AllOf(WithSource(AINPUT_SOURCE_TOUCHSCREEN | AINPUT_SOURCE_TOUCHPAD),
++                      WithMotionAction(AMOTION_EVENT_ACTION_SCROLL), WithDisplayId(DISPLAY_ID),
++                      WithCoords(viewport.deviceWidth / 3.0f * thirds,
++                                 viewport.deviceHeight / 3.0f * thirds),
++                      WithScroll(0.0f, rotation == ui::ROTATION_0 ? 0.5f : -0.5f)));
++    }
++}
++
+ TEST_F(RotaryEncoderInputMapperTest, ZeroResolution_NoRotationLogging) {
+     mPropertyMap.addProperty("device.res", "-3");
+     mPropertyMap.addProperty("rotary_encoder.min_rotations_to_log", "2.0");

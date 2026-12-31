@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: MIT
+
+set_prop(shell, opk_prop)
+set_prop(shell, opk_launcher_prop)
+
+# For debugging.
+get_prop(shell, opk_state_prop)

@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: MIT
+#
+# Swipes on the keys and the key light (daemon/).
+type opkd, domain, coredomain;
+type opkd_exec, exec_type, file_type, system_file_type;
+
+init_daemon_domain(opkd)
+
+# Read the raw surface, key presses and the side key, and see whether the touchscreen is touched.
+allow opkd input_device:dir r_dir_perms;
+allow opkd input_device:chr_file r_file_perms;
+
+# Create the virtual touchscreen, wheel, arrow keys and trackpad. /dev/uinput is labelled
+# uhid_device.
+allow opkd uhid_device:chr_file { w_file_perms ioctl };
+
+# Key light. The genfs_contexts of the phone gives this label to the file.
+type opk_backlight_sysfs, fs_type, sysfs_type;
+allow opkd opk_backlight_sysfs:file w_file_perms;
+
+# chown and chmod in opkd.rc.
+allow init opk_backlight_sysfs:file { getattr setattr };
+
+# The user's settings.
+get_prop(opkd, opk_prop)
+
+# Text field, touch exploration, display brightness and place of the app. The file of the panel
+# itself is sysfs_leds, forbidden to coredomain.
+get_prop(opkd, opk_state_prop)

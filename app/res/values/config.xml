@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MIT -->
+<!-- The phone describes itself in an overlay of these, see docs/port.md. -->
+<resources>
+    <!-- Keys that can have a function, besides the letters: Linux key code and name, such as
+         249=side. Names: shift_left, shift_right, alt, sym, fn, home, back, recents, space, side,
+         side2. -->
+    <string-array name="opk_keys" translatable="false" />
+
+    <!-- Names of the keys that are not on the keyboard. They also work with the display off. -->
+    <string-array name="opk_side_keys" translatable="false" />
+
+    <!-- Actions that only this phone has: broadcast receivers, such as org.example/.Receiver. Their
+         label and icon are shown. They must ask the sender for android.permission.INJECT_EVENTS. -->
+    <string-array name="opk_extra_actions" translatable="false" />
+
+    <!-- Push-to-talk: what the chosen app gets when the key goes down and up. Android has no
+         standard. The first pair is documented by Zello, the second is used by some makers. -->
+    <string-array name="opk_ptt_intents" translatable="false">
+        <item>com.zello.ptt.down com.zello.ptt.up</item>
+        <item>android.intent.action.PTT.down android.intent.action.PTT.up</item>
+    </string-array>
+</resources>

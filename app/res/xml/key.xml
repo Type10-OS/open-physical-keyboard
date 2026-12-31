@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MIT -->
+<!-- The sheet of a key. KeySheet.java hides what the key does not have. -->
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <PreferenceCategory android:key="functions">
+        <ListPreference
+            android:key="works_as"
+            android:persistent="false"
+            android:title="@string/works_as" />
+        <org.type10.keyboard.LinePreference
+            android:key="SHORT"
+            android:persistent="false"
+            android:title="@string/press_short" />
+        <org.type10.keyboard.LinePreference
+            android:key="PRESS"
+            android:persistent="false"
+            android:title="@string/press_press" />
+        <org.type10.keyboard.LinePreference
+            android:key="LONG"
+            android:persistent="false"
+            android:title="@string/press_long" />
+        <org.type10.keyboard.LinePreference
+            android:key="DOUBLE"
+            android:persistent="false"
+            android:title="@string/press_double" />
+        <Preference
+            android:key="reset"
+            android:persistent="false"
+            android:title="@string/reset_key" />
+    </PreferenceCategory>
+
+    <PreferenceCategory android:key="suggestions">
+        <org.type10.keyboard.TilesPreference
+            android:key="tiles"
+            android:persistent="false"
+            android:selectable="false" />
+    </PreferenceCategory>
+
+    <com.android.settingslib.widget.FooterPreference
+        android:key="note"
+        android:persistent="false"
+        android:selectable="false" />
+</PreferenceScreen>

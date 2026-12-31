@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: MIT
+
+package {
+    default_applicable_licenses: ["packages_apps_OpenPhysicalKeyboard_license"],
+}
+
+// Swipes on the keys and the key light, see docs/port.md.
+rust_binary {
+    name: "opkd",
+    srcs: ["src/main.rs"],
+    edition: "2021",
+    init_rc: ["opkd.rc"],
+    shared_libs: ["liblog"],
+    lints: "android",
+    clippy_lints: "android",
+    system_ext_specific: true,
+}
+
+// Settings of the virtual devices. EventHub finds each file by the name of the device.
+prebuilt_usr_idc {
+    name: "opk-trackpad.idc",
+    src: "opk-trackpad.idc",
+    product_specific: true,
+}
+
+prebuilt_usr_idc {
+    name: "opk-wheel.idc",
+    src: "opk-wheel.idc",
+    product_specific: true,
+}
